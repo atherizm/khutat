@@ -12,7 +12,7 @@ ok(t.protein > 0 && t.water <= 4.5, 'protein and water');
 ok(E.safety(Object.assign({}, p, { age: 15 })).blocked, 'blocks under 16');
 ok(E.safety(Object.assign({}, p, { conditions: ['pregnant'] })).blocked, 'blocks pregnancy');
 ok(E.safety(Object.assign({}, p, { weight: 50 })).blocked, 'blocks underweight');
-ok(Math.abs(E.targets(Object.assign({}, p, { conditions: ['pregnant'] })).kcal - E.tdee(Object.assign({}, p, { conditions: ['pregnant'] }))) <= 5, 'no deficit when blocked');
+ok(E.targets(Object.assign({}, p, { conditions: ['pregnant'] })).kcal === null, 'no numbers when blocked');
 
 const w = E.schedule(p);
 ok(w.length === 7, 'week has 7 days');
@@ -45,3 +45,40 @@ Object.keys(DATA.tracks).forEach(k => {
 
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall passed');
 process.exit(fails ? 1 : 0);
+
+/* ---- بوابة الأمان: الحالات الممنوعة لازم متطلعش خطة ---- */
+const base = { name: 't', sex: 'male', age: 30, height: 175, weight: 95, goal: 'lose', activity: 'light', daysPerWeek: 3, tracks: ['strength', 'endurance', 'martial'], diet: 'balanced', conditions: [] };
+function withCond(c, extra) { return Object.assign({}, base, { conditions: [c] }, extra || {}); }
+
+const preg = Engine.buildPlan(withCond('pregnant', { sex: 'female', weight: 79 }));
+ok(preg.safety.blocked === true, 'pregnancy is blocked');
+ok(preg.targets.kcal === null && preg.targets.protein === null && preg.targets.water === null, 'blocked: no numbers');
+ok(preg.week === null && preg.diet === null, 'blocked: no week, no diet');
+ok(Engine.sessionFor(withCond('pregnant'), 'strength') === null, 'blocked: no session');
+
+const kid = Engine.buildPlan(Object.assign({}, base, { age: 15 }));
+ok(kid.safety.blocked === true && kid.week === null && kid.diet === null, 'under 16 fails closed');
+
+const thin = Engine.buildPlan(Object.assign({}, base, { weight: 50 }));
+ok(thin.safety.blocked === true && thin.targets.kcal === null, 'underweight fails closed');
+
+const heart = Engine.buildPlan(withCond('heart'));
+ok(heart.safety.blocked === false, 'heart is not fully blocked');
+ok(heart.week === null && Engine.sessionFor(withCond('heart'), 'strength') === null, 'heart: no workout');
+ok(heart.targets.kcal > 0 && heart.diet !== null, 'heart: diet still computed');
+ok(heart.tracks.indexOf('martial') === -1, 'heart: no martial track');
+
+const kidney = Engine.buildPlan(withCond('kidney'));
+ok(kidney.targets.kcal === null && kidney.targets.protein === null && kidney.targets.water === null, 'kidney: no calories/protein/water');
+ok(kidney.diet === null, 'kidney: no diet template');
+ok(kidney.week !== null, 'kidney: walking/strength plan still allowed');
+
+const joint = Engine.buildPlan(withCond('joint'));
+ok(joint.tracks.indexOf('martial') === -1, 'joint: no martial arts');
+ok(Engine.sessionFor(withCond('joint'), 'martial') === null, 'joint: no martial session');
+ok(Engine.sessionFor(withCond('joint'), 'strength').level === 1, 'joint: capped at level 1');
+ok(Engine.maxLevelIndex(withCond('joint'), 'strength') === 0, 'joint: cannot progress past level 1');
+
+const normal = Engine.buildPlan(base);
+ok(normal.targets.kcal > 0 && normal.diet !== null && normal.week !== null, 'normal adult gets a full plan');
+ok(normal.tracks.indexOf('martial') !== -1, 'normal adult keeps martial track');
