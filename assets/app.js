@@ -340,74 +340,102 @@
             '</form>';
     }
 
+    /* ---------- شاشة المنع: مفيش خطة خالص ---------- */
+    function blockedScreen(plan) {
+        var s = plan.safety;
+        return '<div style="padding-top:18px"></div>' +
+            '<h1>مش هنطلعلك خطة</h1>' +
+            '<div class="callout danger"><b>السبب</b>' + s.reasons.map(esc).join('<br>') + '</div>' +
+            '<div class="card"><h3>ليه الموقع وقف هنا</h3>' +
+            '<p>في الحالة دي أي سعرات أو تمرين نطلعها لك يبقى تخمين، وممكن يأذي. عشان كده مفيش خطة أكل ولا جدول تمرين، والقرار للدكتور.</p>' +
+            '<div class="item"><span class="ico">•</span><div class="d">مفيش سعرات، ولا بروتين، ولا مية، ولا جدول تمرين، ولا قالب أكل في الحالة دي.</div></div>' +
+            '<div class="item"><span class="ico">•</span><div class="d">الخطوة الجاية: كشف عند دكتور باطنة أو أخصائي تغذية، وخد معاك سنك وطولك ووزنك وأي تحاليل عندك.</div></div>' +
+            '</div>' +
+            '<div class="callout warn"><b>علامات وقف</b>' + DATA.stopSigns.map(esc).join(' · ') + '</div>' +
+            '<div class="callout note">' + esc(DATA.disclaimer) + '</div>' +
+            '<div class="chips"><a class="btn small subtle" href="#/account">بياناتي</a><a class="btn small ghost" href="#/progress">قياساتي</a></div>';
+    }
+
     /* ---------- الرئيسية بعد الدخول ---------- */
     function viewDashboard(user) {
         var p = user.profile;
         var plan = Engine.buildPlan(p);
         var tg = plan.targets;
-        var week = plan.week;
-        var idx = todayIdx();
-        var today = week[idx];
+        var s = plan.safety;
         var lvl = Engine.xpFor(user);
-        var due = measurementDue(user);
 
-        var safety = '';
-        if (tg.blocked) {
-            safety += '<div class="callout danger"><b>خطتك في الوضع الآمن</b>' + tg.reasons.map(esc).join('<br>') + '</div>';
-        }
-        if (tg.warnings.length) {
-            safety += '<div class="callout warn"><b>لازم تعرف</b>' + tg.warnings.map(esc).join('<br>') + '</div>';
-        }
+        if (s.blocked) return blockedScreen(plan);
+
+        var warnHtml = s.warnings.length
+            ? '<div class="callout warn"><b>لازم تعرف</b>' + s.warnings.map(esc).join('<br>') + '</div>'
+            : '';
 
         var todayCard = '';
-        if (today.type === 'session') {
-            var s = Engine.sessionFor(p, today.track);
-            todayCard = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
-                '<h3 style="margin:0">' + trackIcon(today.track) + ' ' + esc(s.title) + '</h3>' +
-                '<span class="pill session">مستوى ' + s.level + '</span></div>' +
-                '<p class="small" style="color:var(--muted);margin:6px 0 4px">' + esc(s.note) + '</p>' +
-                s.exercises.map(function (ex) {
-                    return '<div class="ex"><span class="name">' + esc(ex.name) + '</span><span class="reps">' + esc(ex.text) + '</span></div>';
-                }).join('') +
-                '<div class="feedback">' +
-                '<button class="btn small subtle" data-fb="easy" data-track="' + today.track + '">كان سهل</button>' +
-                '<button class="btn small subtle" data-fb="ok" data-track="' + today.track + '">كان مناسب</button>' +
-                '<button class="btn small subtle" data-fb="hard" data-track="' + today.track + '">كان صعب</button>' +
-                '</div>' +
-                '<div class="small" style="color:var(--muted);margin-top:8px">سجل تمرينك بعد ما تخلص، عشان الخطة تزيد معاك.</div>' +
-                '</div>';
-        } else if (today.type === 'walk') {
-            todayCard = '<div class="card"><h3>' + esc(today.label) + '</h3><p class="mb0">' + esc(today.detail || '') + '</p></div>';
+        if (!s.allow.training || !plan.week) {
+            todayCard = '<div class="card"><h3>التمرين موقوف دلوقتي</h3>' +
+                '<p class="small" style="color:var(--muted)">مفيش جدول تمرين في خطتك لحد ما الدكتور يوافق على التمرين. الأكل محسوب، والتمرين لأ.</p>' +
+                '<p class="mb0">لو الدكتور وافق، شيل الحالة الصحية من بياناتك والجدول هيرجع.</p></div>';
         } else {
-            todayCard = '<div class="card"><h3>راحة</h3><p class="mb0">الراحة جزء من الخطة. مشي خفيف لو حابب، ومن غير تمرين.</p></div>';
+            var idx = todayIdx();
+            var today = plan.week[idx];
+            if (today && today.type === 'session') {
+                var sess = Engine.sessionFor(p, today.track);
+                if (sess) {
+                    todayCard = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+                        '<h3 style="margin:0">' + trackIcon(today.track) + ' ' + esc(sess.title) + '</h3>' +
+                        '<span class="pill session">مستوى ' + sess.level + '</span></div>' +
+                        '<p class="small" style="color:var(--muted);margin:6px 0 4px">' + esc(sess.note) + '</p>' +
+                        sess.exercises.map(function (ex) {
+                            return '<div class="ex"><span class="name">' + esc(ex.name) + '</span><span class="reps">' + esc(ex.text) + '</span></div>';
+                        }).join('') +
+                        '<div class="feedback">' +
+                        '<button class="btn small subtle" data-fb="easy" data-track="' + today.track + '">كان سهل</button>' +
+                        '<button class="btn small subtle" data-fb="ok" data-track="' + today.track + '">كان مناسب</button>' +
+                        '<button class="btn small subtle" data-fb="hard" data-track="' + today.track + '">كان صعب</button>' +
+                        '</div>' +
+                        '<div class="small" style="color:var(--muted);margin-top:8px">سجل تمرينك بعد ما تخلص، عشان الخطة تزيد معاك.</div>' +
+                        '</div>';
+                }
+            } else if (today && today.type === 'walk') {
+                todayCard = '<div class="card"><h3>' + esc(today.label) + '</h3><p class="mb0">' + esc(today.detail || '') + '</p></div>';
+            } else {
+                todayCard = '<div class="card"><h3>راحة</h3><p class="mb0">الراحة جزء من الخطة. مشي خفيف لو حابب، ومن غير تمرين.</p></div>';
+            }
         }
 
         var habitsToday = user.habits[isoDate(new Date())] || {};
-        var habitRows = DATA.habits.map(function (h) {
+        var habitRows = plan.habits.map(function (h) {
             var on = !!habitsToday[h.id];
             return '<label class="check"><input type="checkbox" data-habit="' + h.id + '"' + (on ? ' checked' : '') + '><span><b>' + esc(h.name) + '</b> <span class="small" style="color:var(--muted)">' + esc(h.detail) + '</span></span></label>';
         }).join('');
 
+        var due = measurementDue(user);
         var dueCard = due.due
             ? '<div class="card" style="border-color:var(--brand);background:var(--brand-soft)"><h3>معاد القياس</h3><p class="small mb0">' + esc(due.text) + '</p><a class="btn small mt" href="#/progress">سجل القياس</a></div>'
             : '';
 
-        return safety +
+        var statItems = [];
+        if (tg.kcal) statItems.push({ k: 'سعرات اليوم', v: String(tg.kcal) });
+        if (tg.protein) statItems.push({ k: 'بروتين', v: tg.protein + '<small> جم</small>' });
+        if (tg.water) statItems.push({ k: 'مية', v: tg.water + '<small> لتر</small>' });
+        var statsHtml = statItems.length
+            ? '<div class="grid three">' + statItems.map(function (x) {
+                return '<div class="stat"><div class="k">' + x.k + '</div><div class="v">' + x.v + '</div></div>';
+            }).join('') + '</div>'
+            : '';
+
+        return warnHtml +
             '<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding:16px 0 4px">' +
             '<div><div class="small" style="color:var(--muted)">أهلًا</div><h1 style="margin:0">' + esc(p.name) + '</h1></div>' +
             '<div class="pill">' + esc(lvl.name) + ' · ' + lvl.xp + ' نقطة</div>' +
             '</div>' +
-            '<div class="small" style="color:var(--muted);margin-bottom:12px">' + esc(today.day) + ' · ' + esc(fmtDate(isoDate(new Date()))) + '</div>' +
+            '<div class="small" style="color:var(--muted);margin-bottom:12px">' + esc(Engine.DAYS[todayIdx()]) + ' · ' + esc(fmtDate(isoDate(new Date()))) + '</div>' +
             dueCard +
             todayCard +
-            '<div class="grid three">' +
-            '<div class="stat"><div class="k">سعرات اليوم</div><div class="v">' + tg.kcal + '</div></div>' +
-            '<div class="stat"><div class="k">بروتين</div><div class="v">' + tg.protein + '<small> جم</small></div></div>' +
-            '<div class="stat"><div class="k">مية</div><div class="v">' + tg.water + '<small> لتر</small></div></div>' +
-            '</div>' +
+            statsHtml +
             '<div class="card mt"><h3>عادات النهاردة</h3>' + habitRows + '</div>' +
             '<div class="card"><h3>خطتك باختصار</h3>' +
-            '<div class="small" style="color:var(--muted)">نظام الأكل: <b>' + esc(plan.diet.diet.name) + '</b> · الجدول: ' + p.daysPerWeek + ' أيام تمرين</div>' +
+            '<div class="small" style="color:var(--muted)">نظام الأكل: <b>' + (plan.diet ? esc(plan.diet.diet.name) : 'مش محسوب في حالتك') + '</b> · الجدول: ' + (plan.week ? p.daysPerWeek + ' أيام تمرين' : 'التمرين موقوف') + '</div>' +
             '<div class="chips mt">' +
             '<a class="btn small subtle" href="#/plan">خطتي كاملة</a>' +
             '<a class="btn small subtle" href="#/progress">قياساتي وتقدمي</a>' +
@@ -418,6 +446,7 @@
     function viewPlan(user) {
         var p = user.profile;
         var plan = Engine.buildPlan(p);
+        if (plan.safety.blocked) return blockedScreen(plan);
         var tab = state.planTab || 'train';
         var body = tab === 'train' ? tabTrain(user, plan) : tab === 'food' ? tabFood(user, plan) : tabDev(user, plan);
 
@@ -432,10 +461,16 @@
 
     function tabTrain(user, plan) {
         var p = user.profile;
+        var s = plan.safety;
+        if (!s.allow.training || !plan.week) {
+            return '<div class="card"><h3>التمرين موقوف</h3>' +
+                '<p>خطتك فيها أكل محسوب، لكن مفيش جدول تمرين، لأن الحالة اللي اخترتها بتحتاج موافقة دكتور قبل أي مجهود.</p>' +
+                '<p class="mb0" style="color:var(--muted)">' + s.warnings.map(esc).join('<br>') + '</p></div>';
+        }
         var idx = todayIdx();
         var weekRows = plan.week.map(function (d) {
             var pill = d.type === 'session' ? 'session' : d.type === 'walk' ? 'walk' : 'rest';
-            var label = d.type === 'session' ? (DATA.tracks[d.track].name) : d.label;
+            var label = d.type === 'session' ? DATA.tracks[d.track].name : d.label;
             return '<div class="dayrow ' + (d.index === idx ? 'today' : '') + '">' +
                 '<div class="dname">' + esc(d.day) + '</div>' +
                 '<div class="dlabel">' + (d.type === 'session' ? trackIcon(d.track) : '') + esc(label) + '</div>' +
@@ -443,14 +478,15 @@
                 '</div>';
         }).join('');
 
-        var levels = (p.tracks || ['strength']).map(function (k) {
-            var s = Engine.sessionFor(p, k);
+        var levels = plan.tracks.map(function (k) {
+            var sess = Engine.sessionFor(p, k);
+            if (!sess) return '';
             var st = Engine.trackState(p, k);
             return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
                 '<h3 style="margin:0">' + trackIcon(k) + ' ' + esc(DATA.tracks[k].name) + '</h3>' +
-                '<span class="pill session">مستوى ' + s.level + '</span></div>' +
-                '<div class="small" style="color:var(--muted);margin:4px 0 8px">' + esc(s.title) + ' · ' + st.sessions + ' تمرين مسجل</div>' +
-                s.exercises.map(function (ex) {
+                '<span class="pill session">مستوى ' + sess.level + '</span></div>' +
+                '<div class="small" style="color:var(--muted);margin:4px 0 8px">' + esc(sess.title) + ' · ' + st.sessions + ' تمرين مسجل</div>' +
+                sess.exercises.map(function (ex) {
                     return '<div class="ex"><span class="name">' + esc(ex.name) + '</span><span class="reps">' + esc(ex.text) + '</span></div>';
                 }).join('') +
                 '</div>';
@@ -463,9 +499,13 @@
     }
 
     function tabFood(user, plan) {
+        if (!plan.diet) {
+            return '<div class="card"><h3>الأكل مش محسوب</h3>' +
+                '<p>في حالتك السعرات والبروتين والمية لازم يحددهم الدكتور، فمش بنحسبهم هنا ومش بنطلع قالب أكل.</p>' +
+                '<p class="mb0" style="color:var(--muted)">' + plan.safety.warnings.map(esc).join('<br>') + '</p></div>';
+        }
         var tg = plan.targets;
         var d = plan.diet.diet;
-        var mult = plan.diet.mult;
         var dayTemplate = d.slots.map(function (slot) {
             return '<div class="meal"><h4>' + esc(slot.name) + ' <span class="pill">' + plan.diet.multText + ' الكمية</span></h4><ul>' +
                 slot.options.map(function (o) { return '<li>' + esc(o) + '</li>'; }).join('') + '</ul></div>';
@@ -498,9 +538,11 @@
         var next = DATA.levelsXP.filter(function (l) { return l.min > lvl.xp; })[0];
         var pct = next ? Math.min(100, Math.round((lvl.xp / next.min) * 100)) : 100;
 
-        var phases = DATA.phases.map(function (ph, i) {
-            return '<div class="item"><div><div class="n">' + (i + 1) + '. ' + esc(ph.name) + '</div><div class="d">' + esc(ph.detail) + '</div></div></div>';
-        }).join('');
+        var phases = plan.phases.length
+            ? '<div class="card"><h3>مراحل الخطة</h3><div class="list">' + plan.phases.map(function (ph, i) {
+                return '<div class="item"><div><div class="n">' + (i + 1) + '. ' + esc(ph.name) + '</div><div class="d">' + esc(ph.detail) + '</div></div></div>';
+            }).join('') + '</div><div class="small" style="color:var(--muted);margin-top:8px">الأرقام بتتظبط على حسب قياساتك، مش على جدول ثابت.</div></div>'
+            : '';
 
         return '<div class="card"><h3>مستواك</h3>' +
             '<div style="display:flex;justify-content:space-between;font-size:.9rem"><b>' + esc(lvl.name) + '</b><span style="color:var(--muted)">' + lvl.xp + (next ? ' من ' + next.min : '') + ' نقطة</span></div>' +
@@ -510,9 +552,8 @@
             '<div class="stat"><div class="k">تمارين مسجلة</div><div class="v">' + (user.stats.sessions || 0) + '</div></div>' +
             '</div>' +
             '<div class="small" style="color:var(--muted);margin-top:10px">بتاخد نقط على: تمرين مسجل (2)، قياس مسجل (2)، يوم عادات كامل (1).</div></div>' +
-            '<div class="card"><h3>مراحل الخطة</h3><div class="list">' + phases + '</div>' +
-            '<div class="small" style="color:var(--muted);margin-top:8px">الأرقام بتتظبط على حسب قياساتك، مش على جدول ثابت.</div></div>' +
-            '<div class="card"><h3>عاداتك</h3>' + DATA.habits.map(function (h) {
+            phases +
+            '<div class="card"><h3>عاداتك</h3>' + plan.habits.map(function (h) {
                 return '<div class="item"><span class="ico">•</span><div><div class="n">' + esc(h.name) + '</div><div class="d">' + esc(h.detail) + '</div></div></div>';
             }).join('') + '</div>' +
             '<div class="callout note"><b>مراجعة أسبوعية</b>سطر واحد في آخر الأسبوع: إيه اللي نفع، وإيه اللي تعّبك. ده أهم جزء في التطور.</div>';
@@ -520,6 +561,7 @@
 
     /* ---------- التقدم ---------- */
     function viewProgress(user) {
+        var gate = Engine.safety(user.profile);
         var m = Engine.measureAnalysis(user.measurements);
         var due = measurementDue(user);
         var last = user.measurements.length ? user.measurements[user.measurements.length - 1] : null;
@@ -557,7 +599,7 @@
             '</form></div>' +
 
             (m.count ? '<div class="card"><h3>آخر تحليل</h3><table><thead><tr><th>القياس</th><th>آخر</th><th>قبله</th><th>4 أسابيع</th><th>أول قياس</th></tr></thead><tbody>' + rows + '</tbody></table>' +
-                (m.advice.length ? '<div class="callout note" style="margin-top:12px">' + m.advice.map(esc).join('<br>') + '</div>' : '') + '</div>' : '') +
+                (!gate.blocked && m.advice.length ? '<div class="callout note" style="margin-top:12px">' + m.advice.map(esc).join('<br>') + '</div>' : '') + '</div>' : '') +
 
             '<div class="card"><h3>سجل القياسات</h3>' + (history || '<div class="small" style="color:var(--muted)">لسه مفيش قياسات.</div>') + '</div>' +
             '<div class="card"><h3>آخر التمارين</h3>' + (sessions || '<div class="small" style="color:var(--muted)">لسه مفيش تمارين مسجلة.</div>') + '</div>';
@@ -781,19 +823,29 @@
     }
 
     /* ================= وضع التجربة ================= */
-    function startDemo() {
+    function startDemo(kind) {
         var today = new Date();
         function back(n) { return isoDate(new Date(today.getTime() - n * 86400000)); }
+        var profile = {
+            name: 'أحمد', sex: 'male', age: 28, height: 175, weight: 95,
+            goal: 'lose', activity: 'light', daysPerWeek: 3,
+            tracks: ['strength', 'endurance', 'martial'], diet: 'balanced', conditions: []
+        };
+        if (kind === 'blocked') {
+            profile = { name: 'سارة', sex: 'female', age: 31, height: 163, weight: 79, goal: 'lose', activity: 'light', daysPerWeek: 3, tracks: ['strength', 'endurance'], diet: 'balanced', conditions: ['pregnant'] };
+        } else if (kind === 'heart') {
+            profile.conditions = ['heart'];
+        } else if (kind === 'kidney') {
+            profile.conditions = ['kidney'];
+        } else if (kind === 'joint') {
+            profile.conditions = ['joint'];
+        }
         state.demo = true;
         state.user = {
             username: 'demo',
-            name: 'أحمد',
+            name: profile.name,
             createdAt: back(40),
-            profile: {
-                name: 'أحمد', sex: 'male', age: 28, height: 175, weight: 95,
-                goal: 'lose', activity: 'light', daysPerWeek: 3,
-                tracks: ['strength', 'endurance', 'martial'], diet: 'balanced', conditions: []
-            },
+            profile: profile,
             measurements: [
                 { date: back(28), waist: 108, chest: 106, hips: 112, arm: 35, thigh: 60 },
                 { date: back(14), waist: 105.5, chest: 105, hips: 110, arm: 35, thigh: 60.5 },
@@ -822,7 +874,8 @@
     function boot() {
         state.db = loadDb();
         window.addEventListener('hashchange', render);
-        if (/[?&]demo=1/.test(location.search)) { startDemo(); return; }
+        var dm = /[?&]demo=([a-z0-9]+)/.exec(location.search);
+        if (dm) { startDemo(dm[1] === '1' ? 'normal' : dm[1]); return; }
         if (!location.hash) location.hash = '#/';
         state.user = currentUser();
         render();
