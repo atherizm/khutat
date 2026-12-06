@@ -47,36 +47,48 @@ const Engine = (function () {
         return bmr(p) * act.mult;
     }
 
-    /* ---- بوابة الأمان: ترجع أسباب المنع والتحذيرات ---- */
+    /* ---- بوابة الأمان: بتمنع المخرجات اللي عليها خطر، مش بس تحذر ---- */
     function safety(p) {
         const reasons = [];
         const warnings = [];
         const b = bmi(p.weight, p.height);
         const cond = Array.isArray(p.conditions) ? p.conditions : [];
+        function has(k) { return cond.indexOf(k) !== -1; }
+        const allow = { diet: true, training: true, protein: true, water: true, martial: true, advanced: true };
 
         if (num(p.age) && num(p.age) < 16) {
             reasons.push('الموقع ده مش للأطفال وتحت 16 سنة. نمو الجسم في السن ده محتاج متابعة دكتور تغذية.');
         }
-        if (cond.indexOf('pregnant') !== -1) {
-            reasons.push('الحمل والرضاعة محتاجين متابعة دكتور تغذية، ومش وقت نزول وزن أو صيام.');
+        if (has('pregnant')) {
+            reasons.push('الحمل والرضاعة محتاجين متابعة دكتور تغذية، ومش وقت نزول وزن ولا صيام.');
         }
-        if (cond.indexOf('eating') !== -1) {
+        if (has('eating')) {
             reasons.push('لو عندك تاريخ مع اضطراب أكل، خطة السعرات لوحدها مش مناسبة. كلم مختص أول.');
         }
         if (b && b < 18.5) {
             reasons.push('مؤشر كتلة جسمك أقل من الطبيعي، فمفيش نزول وزن هنا. كلم دكتور أو أخصائي تغذية.');
         }
-        if (cond.indexOf('heart') !== -1) {
-            warnings.push('عندك مشكلة قلب أو ضغط: متبدأش تمرين قبل موافقة الدكتور، وامشي على تعليماته.');
-        }
-        if (cond.indexOf('diabetes') !== -1) {
-            warnings.push('عندك سكر: جرعات الدوا بتتغير مع نزول الوزن. كلم دكتورك، ومتستخدمش نظام الصيام.');
-        }
-        if (cond.indexOf('kidney') !== -1) {
-            warnings.push('عندك مشكلة كلى أو كبد: كمية البروتين والمية لازم يحددها الدكتور.');
-        }
-        if (cond.indexOf('joint') !== -1) {
-            warnings.push('عندك ألم مفاصل: ابدأ بحركات الكرسي والحيطة، ووقف أي حركة بتوجع.');
+
+        const blocked = reasons.length > 0;
+        if (blocked) {
+            allow.diet = false; allow.training = false; allow.protein = false;
+            allow.water = false; allow.martial = false; allow.advanced = false;
+        } else {
+            if (has('heart')) {
+                warnings.push('عندك مشكلة قلب أو ضغط: التمرين موقوف هنا لحد موافقة الدكتور، وامشي على تعليماته.');
+                allow.training = false; allow.martial = false; allow.advanced = false;
+            }
+            if (has('diabetes')) {
+                warnings.push('عندك سكر: جرعات الدوا بتتغير مع نزول الوزن. كلم دكتورك، ومتستخدمش نظام الصيام.');
+            }
+            if (has('kidney')) {
+                warnings.push('عندك مشكلة كلى أو كبد: السعرات والبروتين والمية لازم يحددهم الدكتور، فمش بنحسبهم هنا.');
+                allow.diet = false; allow.protein = false; allow.water = false;
+            }
+            if (has('joint')) {
+                warnings.push('عندك ألم مفاصل: التمرين هنا على مستوى البداية بس (كرسي وحيطة ومشي)، ومن غير فنون قتالية.');
+                allow.martial = false; allow.advanced = false;
+            }
         }
         if (b >= 40) {
             warnings.push('مؤشر كتلة جسمك عالي جدًا. اعمل كشف بسيط (ضغط، سكر صايم، دهون الدم) قبل ما تبدأ، وخلي التمرين مشي في الأول.');
@@ -84,21 +96,21 @@ const Engine = (function () {
         if (num(p.age) >= 65) {
             warnings.push('فوق 65 سنة: ابدأ بمشي وحركات توازن، وكلم دكتور قبل أي شدة.');
         }
-        return { blocked: reasons.length > 0, reasons: reasons, warnings: warnings, bmi: b };
+        return { blocked: blocked, reasons: reasons, warnings: warnings, bmi: b, allow: allow };
     }
 
-    /* ---- الأهداف اليومية ---- */
+    /* ---- الأهداف اليومية (بتحترم بوابة الأمان) ---- */
     function targets(p) {
         const s = safety(p);
         const b = s.bmi;
-        const t = tdee(p);
         const act = ACTIVITY[p.activity] || ACTIVITY.light;
         const goal = GOALS[p.goal] || GOALS.health;
-        let kcal = t;
-        let deficitPct = 0;
+        const t = tdee(p);
+        let kcal = null, deficitPct = 0, protein = null, water = null, steps = null;
         const notes = [];
 
-        if (!s.blocked) {
+        if (s.allow.diet) {
+            kcal = t;
             if (goal.deficit) {
                 const raw = t * (1 - goal.deficit);
                 const floor = p.sex === 'female' ? 1400 : 1600;
@@ -111,29 +123,32 @@ const Engine = (function () {
                 kcal = t * (1 + goal.surplus);
                 notes.push('زيادة بسيطة 8% بس، عشان الزيادة الكبيرة بتتحول دهون.');
             }
+            kcal = Math.round(kcal / 10) * 10;
+        } else if (s.blocked) {
+            notes.push('مفيش سعرات ولا خطة أكل هنا. السبب فوق، والخطوة الجاية إنك تكلم دكتور أو أخصائي تغذية.');
         } else {
-            notes.push('خطتك في الوضع الآمن: سعرات التثبيت، ومشي وحركة خفيفة، لحد ما تكلم دكتور.');
+            notes.push('السعرات والبروتين والمية مش محسوبين هنا، لأن الدكتور هو اللي بيحددهم في حالتك.');
         }
 
-        // وزن مرجعي للبروتين: لو المؤشر عالي، بنحسب على وزن مؤشر 27
-        let refWeight = num(p.weight);
-        if (b > 30) refWeight = weightAtBMI(27, p.height);
-        const proteinPerKg = p.goal === 'muscle' ? 1.8 : 1.6;
-        const protein = round(refWeight * proteinPerKg, 5);
-
-        const water = clamp(round(num(p.weight) * 0.03, 0.25), 2, 4.5);
-        const steps = act.steps;
+        if (s.allow.protein) {
+            let refWeight = num(p.weight);
+            if (b > 30) refWeight = weightAtBMI(27, p.height);
+            protein = round(refWeight * (p.goal === 'muscle' ? 1.8 : 1.6), 5);
+        }
+        if (s.allow.water) water = clamp(round(num(p.weight) * 0.03, 0.25), 2, 4.5);
+        if (s.allow.training) steps = act.steps;
 
         return {
             bmi: Math.round(b * 10) / 10,
-            bmr: Math.round(bmr(p)),
-            tdee: Math.round(t),
-            kcal: Math.round(kcal / 10) * 10,
+            bmr: s.allow.diet ? Math.round(bmr(p)) : null,
+            tdee: s.allow.diet ? Math.round(t) : null,
+            kcal: kcal,
             deficitPct: deficitPct,
             protein: protein,
             water: water,
             steps: steps,
             blocked: s.blocked,
+            allow: s.allow,
             reasons: s.reasons,
             warnings: s.warnings,
             notes: notes
@@ -151,7 +166,14 @@ const Engine = (function () {
 
     /* ---- الجدول الأسبوعي ---- */
     function schedule(p) {
-        const chosen = (p.tracks && p.tracks.length ? p.tracks : ['strength', 'endurance']).slice();
+        const gate = safety(p);
+        if (!gate.allow.training) return null;
+        let chosen = (p.tracks && p.tracks.length ? p.tracks : ['strength', 'endurance']).slice().filter(function (k) {
+            if (!DATA.tracks[k]) return false;
+            if (k === 'martial' && !gate.allow.martial) return false;
+            return true;
+        });
+        if (!chosen.length) chosen = ['strength'];
         const perWeek = clamp(num(p.daysPerWeek) || 3, 2, 6);
         const map = { 2: [0, 3], 3: [0, 2, 4], 4: [0, 2, 4, 6], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
         const trainIdx = map[perWeek] || map[3];
@@ -199,6 +221,7 @@ const Engine = (function () {
         const prog = (profile.progress && profile.progress[trackKey]) || {};
         return {
             level: clamp(num(prog.level), 0, DATA.tracks[trackKey].levels.length - 1),
+            _raw: num(prog.level),
             bump: num(prog.bump),
             easy: num(prog.easy),
             hard: num(prog.hard),
@@ -206,14 +229,25 @@ const Engine = (function () {
         };
     }
 
+    function maxLevelIndex(profile, trackKey) {
+        const gate = safety(profile);
+        if (!gate.allow.advanced) return 0;
+        return DATA.tracks[trackKey].levels.length - 1;
+    }
+
     function sessionFor(profile, trackKey) {
+        const gate = safety(profile);
+        if (!gate.allow.training) return null;
+        if (trackKey === 'martial' && !gate.allow.martial) return null;
+        if (!DATA.tracks[trackKey]) return null;
         const st = trackState(profile, trackKey);
-        const lvl = DATA.tracks[trackKey].levels[st.level];
+        const level = Math.min(st.level, maxLevelIndex(profile, trackKey));
+        const lvl = DATA.tracks[trackKey].levels[level];
         return {
             track: trackKey,
             title: lvl.title,
             note: lvl.note,
-            level: st.level + 1,
+            level: level + 1,
             exercises: lvl.exercises.map(function (ex) {
                 return {
                     name: ex.name,
@@ -243,7 +277,7 @@ const Engine = (function () {
                 if (st.bump < topBump) {
                     st.bump += 1;
                     msg = 'زوّدنا عدد واحد في تمارين المسار. كمّل بنفس الشكل.';
-                } else if (st.level < maxLevel) {
+                } else if (st.level < Math.min(maxLevel, maxLevelIndex(profile, trackKey))) {
                     st.level += 1;
                     st.bump = 0;
                     msg = 'وصلت للمستوى اللي بعده في ' + DATA.tracks[trackKey].name + '. مبروك.';
@@ -345,20 +379,38 @@ const Engine = (function () {
     }
 
     function dietPlan(profile, tg) {
+        if (!tg || !tg.allow || !tg.allow.diet) return null;
         const key = pickDiet(profile, tg);
         const diet = DATA.diets[key];
         const mult = Math.round((tg.kcal / 2000) * 4) / 4;
         return { key: key, diet: diet, mult: mult, multText: '×' + mult.toFixed(2).replace(/0$/, '') };
     }
 
+    function allowedHabits(gate) {
+        return DATA.habits.filter(function (h) {
+            if (h.id === 'train' || h.id === 'steps') return gate.allow.training;
+            if (h.id === 'water' || h.id === 'protein') return gate.allow.diet;
+            return true;
+        });
+    }
+
     function buildPlan(profile) {
+        const gate = safety(profile);
         const tg = targets(profile);
+        const tracks = (profile.tracks && profile.tracks.length ? profile.tracks : ['strength', 'endurance'])
+            .filter(function (k) {
+                if (!DATA.tracks[k]) return false;
+                if (k === 'martial' && !gate.allow.martial) return false;
+                return true;
+            });
         return {
+            safety: gate,
             targets: tg,
-            diet: dietPlan(profile, tg),
-            week: schedule(profile),
-            phases: DATA.phases,
-            safety: safety(profile)
+            diet: gate.allow.diet ? dietPlan(profile, tg) : null,
+            week: gate.allow.training ? schedule(profile) : null,
+            tracks: tracks.length ? tracks : ['strength'],
+            phases: gate.allow.training ? DATA.phases : [],
+            habits: allowedHabits(gate)
         };
     }
 
@@ -376,6 +428,8 @@ const Engine = (function () {
         trackState: trackState,
         applyFeedback: applyFeedback,
         measureAnalysis: measureAnalysis,
+        maxLevelIndex: maxLevelIndex,
+        allowedHabits: allowedHabits,
         xpFor: xpFor,
         dietPlan: dietPlan,
         buildPlan: buildPlan
